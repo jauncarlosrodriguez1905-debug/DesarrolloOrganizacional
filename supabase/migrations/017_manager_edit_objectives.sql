@@ -1,8 +1,11 @@
 -- =====================================================================
 -- El jefe puede editar el contenido de los objetivos de su equipo que
--- están en revisión o que ya aprobó (por si hubo una equivocación).
+-- están en revisión o que ya aprobó (por si hubo una equivocación), y
+-- también puede devolver a la persona un objetivo ya aprobado.
 -- El estado no cambia al editar: aprobado sigue aprobado.
 -- Ejecutar UNA sola vez en Supabase > SQL Editor (después de 008).
+-- Si ya se corrió una versión anterior de este archivo, correrlo de
+-- nuevo completo: reemplaza la política y la función sin duplicar nada.
 -- =====================================================================
 
 -- ---------- Política: el jefe también alcanza los ya aprobados ----------
@@ -78,8 +81,10 @@ begin
       new.reviewed_at    := old.reviewed_at;
       new.reviewed_by    := old.reviewed_by;
       new.submitted_at   := old.submitted_at;
-    elsif old.status = 'submitted' and new.status in ('approved', 'returned') then
-      -- Aprobar o devolver, sin tocar el contenido en el mismo movimiento
+    elsif (old.status = 'submitted' and new.status = 'approved')
+       or (old.status in ('submitted', 'approved') and new.status = 'returned') then
+      -- Aprobar, o devolver (también ya aprobado), sin tocar el contenido
+      -- en el mismo movimiento. Devolver siempre lleva comentario.
       if new.title       is distinct from old.title
          or new.description is distinct from old.description
          or new.category    is distinct from old.category
@@ -93,7 +98,7 @@ begin
       new.reviewed_by := uid;
       new.submitted_at := old.submitted_at;
     else
-      raise exception 'Solo puedes aprobar o devolver objetivos que están en revisión.';
+      raise exception 'Solo puedes aprobar objetivos en revisión, o devolver objetivos en revisión o ya aprobados.';
     end if;
 
   else

@@ -201,6 +201,14 @@ export default async function ReviewPersonPage({
                           </form>
                         </details>
                       )}
+                      {o.status === 'approved' && (
+                        <form action={reviewObjective} className="review-form">
+                          <input type="hidden" name="id" value={o.id} />
+                          <input type="hidden" name="person_id" value={id} />
+                          <input className="input" name="comment" placeholder="Comentario para devolverlo (obligatorio)" />
+                          <button type="submit" name="decision" value="returned" className="btn btn--inline btn--ghost btn--sm">Devolver a la persona</button>
+                        </form>
+                      )}
                     </td>
                     <td>
                       <span className={`badge badge--${o.status}`}>{STATUS_LABEL[o.status]}</span>
