@@ -30,13 +30,19 @@ async function reviewObjective(formData: FormData) {
     redirect(here + '?error=' + encodeURIComponent('Escribe un comentario para devolver el objetivo.'))
   }
 
-  // La base de datos verifica que seas su jefe y que el objetivo esté en revisión.
+  // La base de datos verifica que seas su jefe y que el objetivo esté en revisión o ya aprobado.
   const supabase = await createClient()
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('objectives')
     .update({ status: decision, review_comment: comment || null })
     .eq('id', id)
+    .select('id')
   if (error) redirect(here + '?error=' + encodeURIComponent(error.message))
+  // Si la política de la base bloquea el cambio, no hay error pero tampoco
+  // se actualiza ninguna fila: no anunciar éxito en ese caso.
+  if (!data || data.length === 0) {
+    redirect(here + '?error=' + encodeURIComponent('No se guardó: la base de datos no permitió el cambio. Revisa que la migración 017 ya esté corrida en Supabase.'))
+  }
   revalidatePath(here)
   redirect(here + '?ok=' + encodeURIComponent(decision === 'approved' ? 'Objetivo aprobado.' : 'Objetivo devuelto con tu comentario.'))
 }
@@ -48,7 +54,7 @@ async function editObjective(formData: FormData) {
   const here = `/equipo/${personId}`
   // La base de datos verifica que seas su jefe y que el objetivo esté en revisión o ya aprobado.
   const supabase = await createClient()
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('objectives')
     .update({
       category: String(formData.get('category')),
@@ -58,7 +64,11 @@ async function editObjective(formData: FormData) {
     })
     .eq('id', id)
     .eq('owner_id', personId)
+    .select('id')
   if (error) redirect(here + '?error=' + encodeURIComponent(error.message))
+  if (!data || data.length === 0) {
+    redirect(here + '?error=' + encodeURIComponent('No se guardó: la base de datos no permitió el cambio. Revisa que la migración 017 ya esté corrida en Supabase.'))
+  }
   revalidatePath(here)
   redirect(here + '?ok=' + encodeURIComponent('Objetivo actualizado.'))
 }
@@ -69,14 +79,18 @@ async function approveAll(formData: FormData) {
   const periodId = String(formData.get('period_id'))
   const here = `/equipo/${personId}`
   const supabase = await createClient()
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('objectives')
     .update({ status: 'approved' })
     .eq('owner_id', personId)
     .eq('period_id', periodId)
     .eq('scope', 'individual')
     .eq('status', 'submitted')
+    .select('id')
   if (error) redirect(here + '?error=' + encodeURIComponent(error.message))
+  if (!data || data.length === 0) {
+    redirect(here + '?error=' + encodeURIComponent('No se aprobó ninguno: la base de datos no permitió el cambio.'))
+  }
   revalidatePath(here)
   redirect(here + '?ok=' + encodeURIComponent('Objetivos aprobados.'))
 }

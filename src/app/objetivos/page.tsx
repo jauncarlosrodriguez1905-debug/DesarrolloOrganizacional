@@ -48,8 +48,9 @@ async function deleteObjective(formData: FormData) {
   'use server'
   const supabase = await createClient()
   const periodId = String(formData.get('period_id') ?? '')
-  const { error } = await supabase.from('objectives').delete().eq('id', String(formData.get('id')))
+  const { data, error } = await supabase.from('objectives').delete().eq('id', String(formData.get('id'))).select('id')
   if (error) go(periodId, 'error', error.message)
+  if (!data || data.length === 0) go(periodId, 'error', 'No se eliminó: la base de datos no permitió el cambio.')
   revalidatePath('/objetivos')
 }
 
@@ -60,14 +61,18 @@ async function submitForReview(formData: FormData) {
   if (!user) redirect('/login')
   const periodId = String(formData.get('period_id') ?? '')
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('objectives')
     .update({ status: 'submitted' })
     .eq('owner_id', user.id)
     .eq('period_id', periodId)
     .eq('scope', 'individual')
     .in('status', ['draft', 'returned'])
+    .select('id')
   if (error) go(periodId, 'error', error.message)
+  if (!data || data.length === 0) {
+    go(periodId, 'error', 'No se envió ninguno: la base de datos no permitió el cambio. Si es un objetivo devuelto, revisa que la migración 018 ya esté corrida en Supabase.')
+  }
   revalidatePath('/objetivos')
   go(periodId, 'ok', 'Objetivos enviados a tu jefe para revisión.')
 }
@@ -106,7 +111,11 @@ export default async function ObjetivosPage({
   const pending = rows.filter((o) => isEditable(o.status))
   const inReview = rows.filter((o) => o.status === 'submitted').length
   const allApproved = rows.length > 0 && rows.every((o) => o.status === 'approved')
-  const canSubmit = canDefine && pending.length > 0 && total === 100
+  // Un objetivo devuelto por el jefe siempre se puede corregir y reenviar,
+  // aunque la fase de definición ya esté cerrada.
+  const onlyReturned = pending.length > 0 && pending.every((o) => o.status === 'returned')
+  const canFixReturned = canDefine || onlyReturned
+  const canSubmit = canFixReturned && pending.length > 0 && total === 100
 
   const headline = allApproved
     ? 'Tu jefe aprobó tus objetivos.'
@@ -131,7 +140,12 @@ export default async function ObjetivosPage({
             <PeriodPills basePath="/objetivos" periods={periods} active={period.id} />
           </div>
           {!canDefine && (
-            <div className="notice">La definición de objetivos de {period.name} está cerrada. Aquí puedes consultar los tuyos.</div>
+            <div className="notice">
+              La definición de objetivos de {period.name} está cerrada.
+              {onlyReturned
+                ? ' Tu jefe te devolvió un objetivo: puedes corregirlo y reenviarlo a revisión.'
+                : ' Aquí puedes consultar los tuyos.'}
+            </div>
           )}
 
           <div className="grid-2">
@@ -189,14 +203,16 @@ export default async function ObjetivosPage({
                           </td>
                           <td className="num">{o.weight}%</td>
                           <td className="num">
-                            {canDefine && isEditable(o.status) && (
+                            {isEditable(o.status) && (canDefine || o.status === 'returned') && (
                               <div className="row-actions" style={{ justifyContent: 'flex-end' }}>
                                 <Link href={`/objetivos/${o.id}`} className="link">Editar</Link>
-                                <form action={deleteObjective}>
-                                  <input type="hidden" name="id" value={o.id} />
-                                  <input type="hidden" name="period_id" value={period.id} />
-                                  <button type="submit" className="link-danger">Eliminar</button>
-                                </form>
+                                {canDefine && (
+                                  <form action={deleteObjective}>
+                                    <input type="hidden" name="id" value={o.id} />
+                                    <input type="hidden" name="period_id" value={period.id} />
+                                    <button type="submit" className="link-danger">Eliminar</button>
+                                  </form>
+                                )}
                               </div>
                             )}
                           </td>
@@ -207,7 +223,7 @@ export default async function ObjetivosPage({
                 </div>
               )}
 
-              {canDefine && (pending.length > 0 || inReview > 0) && (
+              {canFixReturned && (pending.length > 0 || inReview > 0) && (
                 <div className="panel-foot">
                   <p className="muted">
                     {pending.length > 0

@@ -26,8 +26,11 @@ async function removeEvidence(formData: FormData) {
   if (!row) redirect(here)
 
   // Primero el registro (RLS decide si puedes borrarlo) y luego el archivo.
-  const { error } = await supabase.from('objective_evidence').delete().eq('id', id)
+  const { data: deleted, error } = await supabase.from('objective_evidence').delete().eq('id', id).select('id')
   if (error) redirect(here + '?error=' + encodeURIComponent(error.message))
+  if (!deleted || deleted.length === 0) {
+    redirect(here + '?error=' + encodeURIComponent('No se eliminó: la base de datos no permitió el cambio.'))
+  }
   await supabase.storage.from('evidence').remove([row.file_path])
   revalidatePath(here)
   redirect(here + '?ok=' + encodeURIComponent('Archivo eliminado.'))

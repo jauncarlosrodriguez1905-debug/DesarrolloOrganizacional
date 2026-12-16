@@ -22,8 +22,9 @@ async function deleteArea(formData: FormData) {
   const id = String(formData.get('id'))
   const { count } = await supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('area_id', id)
   if (count && count > 0) back(PATH, 'No se puede eliminar un área que tiene personas asignadas.')
-  const { error } = await supabase.from('areas').delete().eq('id', id)
+  const { data, error } = await supabase.from('areas').delete().eq('id', id).select('id')
   if (error) back(PATH, error.message)
+  if (!data || data.length === 0) back(PATH, 'No se eliminó: la base de datos no permitió el cambio.')
   revalidatePath(PATH)
   done(PATH, 'Área eliminada.')
 }

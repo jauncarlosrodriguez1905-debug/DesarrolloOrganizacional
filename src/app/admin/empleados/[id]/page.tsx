@@ -47,11 +47,13 @@ async function updateEmployee(formData: FormData) {
   if (id === user.id && (!active || role !== callerRole))
     back(here, 'No puedes desactivarte ni cambiar tu propio rol.')
 
-  const { error } = await admin
+  const { data: updatedRows, error } = await admin
     .from('profiles')
     .update({ full_name: fullName, employee_code: code || null, area_id: areaId, manager_id: managerId, role, active })
     .eq('id', id)
+    .select('id')
   if (error) back(here, error.message.includes('employee_code') ? 'Ese código de empleado ya existe.' : error.message)
+  if (!updatedRows || updatedRows.length === 0) back(here, 'No se guardó: no se encontró el perfil.')
 
   // Desactivar también bloquea el acceso; reactivar lo restablece.
   const { error: authError } = await admin.auth.admin.updateUserById(id, {

@@ -12,7 +12,7 @@ async function updateObjective(formData: FormData) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('objectives')
     .update({
       category: String(formData.get('category')),
@@ -22,7 +22,13 @@ async function updateObjective(formData: FormData) {
     })
     .eq('id', id)
     .eq('owner_id', user.id)
+    .select('id')
   if (error) redirect(`/objetivos/${id}?error=` + encodeURIComponent(error.message))
+  // Si la política de la base bloquea el cambio no hay error, pero tampoco
+  // se actualiza ninguna fila: avisar en vez de anunciar éxito.
+  if (!data || data.length === 0) {
+    redirect(`/objetivos/${id}?error=` + encodeURIComponent('No se guardó: la base de datos no permitió el cambio. Si tu jefe te lo devolvió, revisa que la migración 018 ya esté corrida en Supabase.'))
+  }
   revalidatePath('/objetivos')
   redirect('/objetivos?ok=' + encodeURIComponent('Objetivo actualizado.'))
 }

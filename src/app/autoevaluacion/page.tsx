@@ -40,8 +40,14 @@ async function saveSelfEval(formData: FormData) {
   if (rows.length === 0) redirect(here + '&error=' + encodeURIComponent('Califica al menos un objetivo antes de guardar.'))
 
   // RLS y los triggers validan que los objetivos sean tuyos, estén aprobados y la fase de evaluaciones esté abierta.
-  const { error } = await supabase.from('evaluations').upsert(rows, { onConflict: 'objective_id,kind,cycle' })
+  const { data, error } = await supabase
+    .from('evaluations')
+    .upsert(rows, { onConflict: 'objective_id,kind,cycle' })
+    .select('objective_id')
   if (error) redirect(here + '&error=' + encodeURIComponent(error.message))
+  if (!data || data.length < rows.length) {
+    redirect(here + '&error=' + encodeURIComponent('No se guardó todo: la base de datos no permitió el cambio. Revisa que la fase de evaluaciones esté abierta.'))
+  }
   revalidatePath('/autoevaluacion')
   redirect(here + '&ok=' + encodeURIComponent('Autoevaluación guardada.'))
 }

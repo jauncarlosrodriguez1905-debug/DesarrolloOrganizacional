@@ -53,8 +53,9 @@ async function setStatus(formData: FormData) {
   if (!['open', 'closed'].includes(status)) back(PATH, 'Estado no válido.')
   // Cerrar el año también cierra sus dos fases y deja visibles los resultados.
   const patch = status === 'closed' ? { status, allow_objectives: false, allow_evaluations: false } : { status }
-  const { error } = await supabase.from('periods').update(patch).eq('id', id)
+  const { data, error } = await supabase.from('periods').update(patch).eq('id', id).select('id')
   if (error) back(PATH, error.message)
+  if (!data || data.length === 0) back(PATH, 'No se guardó: la base de datos no permitió el cambio.')
   revalidatePath(PATH)
   done(PATH, status === 'open' ? 'Periodo publicado.' : 'Periodo cerrado.')
 }
@@ -65,8 +66,9 @@ async function setFlag(formData: FormData) {
   const flag = String(formData.get('flag'))
   if (flag !== 'allow_objectives' && flag !== 'allow_evaluations') back(PATH, 'Fase no válida.')
   const value = formData.get('value') === 'true'
-  const { error } = await supabase.from('periods').update({ [flag]: value }).eq('id', String(formData.get('id')))
+  const { data, error } = await supabase.from('periods').update({ [flag]: value }).eq('id', String(formData.get('id'))).select('id')
   if (error) back(PATH, error.message)
+  if (!data || data.length === 0) back(PATH, 'No se guardó: la base de datos no permitió el cambio.')
   revalidatePath(PATH)
   done(PATH, `${flag === 'allow_objectives' ? 'Definición de objetivos' : 'Evaluaciones'}: ${value ? 'abierta' : 'cerrada'}.`)
 }

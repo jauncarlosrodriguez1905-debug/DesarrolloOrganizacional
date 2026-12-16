@@ -35,7 +35,7 @@ async function saveActionPlan(formData: FormData) {
   if (!GOAL_STATUS.some((s) => s.value === status)) fail('Estado no válido.')
 
   // La base de datos valida que seas su jefe directo y que la fase de evaluaciones esté abierta.
-  const { error } = await supabase.from('action_plans').upsert(
+  const { data, error } = await supabase.from('action_plans').upsert(
     {
       employee_id: personId,
       period_id: periodId,
@@ -45,8 +45,9 @@ async function saveActionPlan(formData: FormData) {
       status,
     },
     { onConflict: 'employee_id,period_id,cycle' }
-  )
+  ).select('id')
   if (error) fail(error.message)
+  if (!data || data.length === 0) fail('No se guardó: la base de datos no permitió el cambio.')
   revalidatePath(`/equipo/${personId}/evaluacion`)
   redirect(here + '&ok=' + encodeURIComponent('Plan de acción guardado.'))
 }
@@ -80,24 +81,34 @@ async function saveManagerEval(formData: FormData) {
   }
   if (rows.length > 0) {
     // Los permisos (ser su jefe, objetivo aprobado, periodo abierto) los valida la base de datos.
-    const { error } = await supabase.from('evaluations').upsert(rows, { onConflict: 'objective_id,kind,cycle' })
+    const { data, error } = await supabase
+      .from('evaluations')
+      .upsert(rows, { onConflict: 'objective_id,kind,cycle' })
+      .select('objective_id')
     if (error) fail(error.message)
+    if (!data || data.length < rows.length) {
+      fail('No se guardó todo: la base de datos no permitió el cambio. Revisa que seas su jefe, que los objetivos estén aprobados y que la fase de evaluaciones esté abierta.')
+    }
   }
 
   const body = String(formData.get('feedback') ?? '').trim()
   if (body) {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('feedback')
       .upsert({ employee_id: personId, period_id: periodId, cycle, body }, { onConflict: 'employee_id,period_id,cycle' })
+      .select('id')
     if (error) fail(error.message)
+    if (!data || data.length === 0) fail('La retroalimentación no se guardó: la base de datos no permitió el cambio.')
   }
 
   const recognitionText = String(formData.get('recognition') ?? '').trim()
   if (recognitionText && /^T[1-3]$/.test(cycle)) {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('recognitions')
       .upsert({ employee_id: personId, period_id: periodId, cycle, body: recognitionText }, { onConflict: 'employee_id,period_id,cycle' })
+      .select('id')
     if (error) fail(error.message)
+    if (!data || data.length === 0) fail('El reconocimiento no se guardó: la base de datos no permitió el cambio.')
   }
 
   if (mode === 'publish') {
@@ -148,6 +159,15 @@ async function saveManagerEval(formData: FormData) {
       .from('recognitions').update({ released_at: now })
       .eq('employee_id', personId).eq('period_id', periodId).eq('cycle', cycle).is('released_at', null)
     if (e4) fail(e4.message)
+
+    // Verificar que la publicación sí quedó aplicada (una política puede
+    // bloquear filas sin marcar error).
+    const { data: released } = await supabase
+      .from('evaluations').select('objective_id')
+      .eq('kind', 'manager').eq('cycle', cycle).in('objective_id', ids).not('released_at', 'is', null)
+    if (!released || released.length < ids.length) {
+      fail('No se publicó: la base de datos no permitió liberar la evaluación. Revisa que la fase de evaluaciones esté abierta.')
+    }
   }
 
   revalidatePath(`/equipo/${personId}/evaluacion`)

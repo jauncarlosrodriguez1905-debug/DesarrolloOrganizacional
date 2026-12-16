@@ -49,14 +49,15 @@ async function createEmployee(formData: FormData) {
   const newUser = data?.user
   if (error || !newUser) back(PATH, error?.message ?? 'No se pudo crear el usuario.')
 
-  const { error: profileError } = await admin
+  const { data: profileRows, error: profileError } = await admin
     .from('profiles')
     .update({ full_name: fullName, employee_code: code || null, area_id: areaId, manager_id: managerId, role })
     .eq('id', newUser.id)
+    .select('id')
 
-  if (profileError) {
+  if (profileError || !profileRows || profileRows.length === 0) {
     await admin.auth.admin.deleteUser(newUser.id) // evita dejar un usuario a medias
-    back(PATH, profileError.message.includes('employee_code') ? 'Ese código de empleado ya existe.' : profileError.message)
+    back(PATH, profileError?.message.includes('employee_code') ? 'Ese código de empleado ya existe.' : (profileError?.message ?? 'No se creó el perfil del empleado.'))
   }
 
   revalidatePath(PATH)

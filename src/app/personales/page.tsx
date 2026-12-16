@@ -45,27 +45,31 @@ async function setStatus(formData: FormData) {
   const status = String(formData.get('status'))
   if (!GOAL_STATUS.some((s) => s.value === status)) fail('Estado no válido.')
   // RLS garantiza que solo puedas modificar los tuyos.
-  const { error } = await supabase.from('personal_goals').update({ status }).eq('id', String(formData.get('id')))
+  const { data, error } = await supabase.from('personal_goals').update({ status }).eq('id', String(formData.get('id'))).select('id')
   if (error) fail(error.message)
+  if (!data || data.length === 0) fail('No se guardó: la base de datos no permitió el cambio.')
   revalidatePath('/personales')
 }
 
 async function toggleShare(formData: FormData) {
   'use server'
   const { supabase } = await currentUser()
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('personal_goals')
     .update({ shared_with_manager: formData.get('shared') === 'true' })
     .eq('id', String(formData.get('id')))
+    .select('id')
   if (error) fail(error.message)
+  if (!data || data.length === 0) fail('No se guardó: la base de datos no permitió el cambio.')
   revalidatePath('/personales')
 }
 
 async function deleteGoal(formData: FormData) {
   'use server'
   const { supabase } = await currentUser()
-  const { error } = await supabase.from('personal_goals').delete().eq('id', String(formData.get('id')))
+  const { data, error } = await supabase.from('personal_goals').delete().eq('id', String(formData.get('id'))).select('id')
   if (error) fail(error.message)
+  if (!data || data.length === 0) fail('No se eliminó: la base de datos no permitió el cambio.')
   revalidatePath('/personales')
 }
 
