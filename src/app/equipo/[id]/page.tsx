@@ -41,6 +41,28 @@ async function reviewObjective(formData: FormData) {
   redirect(here + '?ok=' + encodeURIComponent(decision === 'approved' ? 'Objetivo aprobado.' : 'Objetivo devuelto con tu comentario.'))
 }
 
+async function editObjective(formData: FormData) {
+  'use server'
+  const id = String(formData.get('id'))
+  const personId = String(formData.get('person_id'))
+  const here = `/equipo/${personId}`
+  // La base de datos verifica que seas su jefe y que el objetivo esté en revisión o ya aprobado.
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('objectives')
+    .update({
+      category: String(formData.get('category')),
+      title: String(formData.get('title')),
+      description: String(formData.get('description') ?? ''),
+      weight: Number(formData.get('weight')),
+    })
+    .eq('id', id)
+    .eq('owner_id', personId)
+  if (error) redirect(here + '?error=' + encodeURIComponent(error.message))
+  revalidatePath(here)
+  redirect(here + '?ok=' + encodeURIComponent('Objetivo actualizado.'))
+}
+
 async function approveAll(formData: FormData) {
   'use server'
   const personId = String(formData.get('person_id'))
@@ -150,6 +172,34 @@ export default async function ReviewPersonPage({
                           <button type="submit" name="decision" value="approved" className="btn btn--inline btn--sm">Aprobar</button>
                           <button type="submit" name="decision" value="returned" className="btn btn--inline btn--ghost btn--sm">Devolver</button>
                         </form>
+                      )}
+                      {(o.status === 'submitted' || o.status === 'approved') && (
+                        <details style={{ marginTop: 10 }}>
+                          <summary className="link" style={{ cursor: 'pointer' }}>
+                            Editar objetivo{o.status === 'approved' ? ' (ya aprobado)' : ''}
+                          </summary>
+                          <form action={editObjective} style={{ marginTop: 12 }}>
+                            <input type="hidden" name="id" value={o.id} />
+                            <input type="hidden" name="person_id" value={id} />
+                            <label className="field">
+                              <span>Categoría</span>
+                              <input name="category" defaultValue={o.category} required />
+                            </label>
+                            <label className="field">
+                              <span>Título del objetivo</span>
+                              <input name="title" defaultValue={o.title} required />
+                            </label>
+                            <label className="field">
+                              <span>Descripción</span>
+                              <textarea name="description" defaultValue={o.description ?? ''} />
+                            </label>
+                            <label className="field" style={{ maxWidth: 160 }}>
+                              <span>Peso (%)</span>
+                              <input name="weight" type="number" min={1} max={100} defaultValue={o.weight} required />
+                            </label>
+                            <button type="submit" className="btn btn--inline btn--sm">Guardar cambios</button>
+                          </form>
+                        </details>
                       )}
                     </td>
                     <td>
