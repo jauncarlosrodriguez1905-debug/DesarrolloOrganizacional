@@ -4,6 +4,7 @@ import AppShell from '@/components/AppShell'
 import AdminTabs from '@/components/AdminTabs'
 import { requireHr, back, done, ROLE_LABEL, type Role } from '@/lib/auth'
 import { adminOrBack } from '@/lib/supabase/admin'
+import { resolveAreaId } from '@/lib/areas'
 
 const PATH = '/admin/empleados'
 
@@ -94,7 +95,7 @@ async function createEmployee(formData: FormData) {
   let email = String(formData.get('email') ?? '').trim().toLowerCase()
   const password = String(formData.get('password') ?? '')
   const role = String(formData.get('role') ?? 'employee') as Role
-  const areaId = String(formData.get('area_id') ?? '') || null
+  let areaId = String(formData.get('area_id') ?? '') || null
   const managerId = String(formData.get('manager_id') ?? '') || null
 
   if (!fullName) back(PATH, 'Escribe el nombre completo.')
@@ -108,6 +109,7 @@ async function createEmployee(formData: FormData) {
   }
 
   const admin = adminOrBack(PATH)
+  areaId = await resolveAreaId(admin, areaId, String(formData.get('new_area') ?? ''), PATH)
   const { data, error } = await admin.auth.admin.createUser({
     email,
     password,
@@ -247,6 +249,11 @@ export default async function EmpleadosPage({
                 <option value="">Sin área</option>
                 {areaList.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>
+            </label>
+            <label className="field">
+              <span>¿Área nueva? Agrégala aquí</span>
+              <input name="new_area" placeholder="Nombre del área nueva" />
+              <div className="field-hint">Si escribes un área nueva, se crea y se le asigna a esta persona.</div>
             </label>
             <label className="field">
               <span>Jefe directo</span>

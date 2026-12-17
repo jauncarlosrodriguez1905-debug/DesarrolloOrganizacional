@@ -5,6 +5,7 @@ import AppShell from '@/components/AppShell'
 import AdminTabs from '@/components/AdminTabs'
 import { requireHr, back, done, ROLE_LABEL, type Role } from '@/lib/auth'
 import { adminOrBack } from '@/lib/supabase/admin'
+import { resolveAreaId } from '@/lib/areas'
 
 const LIST = '/admin/empleados'
 
@@ -27,7 +28,7 @@ async function updateEmployee(formData: FormData) {
   const fullName = String(formData.get('full_name') ?? '').trim()
   const code = String(formData.get('employee_code') ?? '').trim()
   const role = String(formData.get('role') ?? 'employee') as Role
-  const areaId = String(formData.get('area_id') ?? '') || null
+  let areaId = String(formData.get('area_id') ?? '') || null
   const managerId = String(formData.get('manager_id') ?? '') || null
   const active = formData.get('active') === 'on'
   const newPassword = String(formData.get('password') ?? '')
@@ -38,6 +39,7 @@ async function updateEmployee(formData: FormData) {
   if (newPassword && newPassword.length < 8) back(here, 'La nueva contraseña debe tener al menos 8 caracteres.')
 
   const admin = adminOrBack(here)
+  areaId = await resolveAreaId(admin, areaId, String(formData.get('new_area') ?? ''), here)
   const { data: target } = await admin.from('profiles').select('role').eq('id', id).maybeSingle()
   if (!target) back(LIST, 'No se encontró a la persona.')
 
@@ -122,6 +124,11 @@ export default async function EditEmployeePage({
                   <option key={a.id} value={a.id}>{a.name}</option>
                 ))}
               </select>
+            </label>
+            <label className="field">
+              <span>¿Área nueva? Agrégala aquí</span>
+              <input name="new_area" placeholder="Nombre del área nueva" />
+              <div className="field-hint">Si escribes un área nueva, se crea y se le asigna a esta persona.</div>
             </label>
             <label className="field">
               <span>Jefe directo</span>
