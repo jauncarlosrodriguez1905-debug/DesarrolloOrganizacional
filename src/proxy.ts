@@ -1,3 +1,4 @@
+import { currentUser } from '@/lib/session'
 // Next.js 16: este archivo se llama proxy.ts y exporta la función proxy.
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
@@ -27,9 +28,7 @@ export async function proxy(request: NextRequest) {
     }
   )
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
 
   const path = request.nextUrl.pathname
   const isPublic = PUBLIC_PATHS.some((p) => path === p || path.startsWith(p + '/'))

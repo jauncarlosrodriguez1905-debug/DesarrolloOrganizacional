@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { currentUser } from '@/lib/session'
 import AppShell from '@/components/AppShell'
 import { evidenceCounts, evidenceLabel } from '@/lib/evidence'
 import PeriodPills from '@/components/PeriodPills'
@@ -24,7 +25,7 @@ const go = (periodId: string, kind: 'error' | 'ok', msg: string): never =>
 async function addObjective(formData: FormData) {
   'use server'
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
   if (!user) redirect('/login')
 
   const periodId = String(formData.get('period_id') ?? '')
@@ -57,7 +58,7 @@ async function deleteObjective(formData: FormData) {
 async function submitForReview(formData: FormData) {
   'use server'
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
   if (!user) redirect('/login')
   const periodId = String(formData.get('period_id') ?? '')
 
@@ -85,8 +86,8 @@ export default async function ObjetivosPage({
   const { p, error, ok } = await searchParams
   const supabase = await createClient()
   // La sesión y los periodos no dependen entre sí: en paralelo.
-  const [{ data: { user } }, periods] = await Promise.all([
-    supabase.auth.getUser(),
+  const [user, periods] = await Promise.all([
+    currentUser(supabase),
     loadPeriods(supabase),
   ])
   if (!user) redirect('/login')

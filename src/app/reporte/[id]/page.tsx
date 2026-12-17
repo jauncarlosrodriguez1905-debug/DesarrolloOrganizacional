@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
 import { createClient } from '@/lib/supabase/server'
+import { currentUser } from '@/lib/session'
 import AppShell from '@/components/AppShell'
 import CyclePills from '@/components/CyclePills'
 import PrintButton from '@/components/PrintButton'
@@ -30,7 +31,7 @@ export default async function ReportePage({
   const { id } = await params
   const { p, c } = await searchParams
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
   if (!user) redirect('/login')
 
   // Los permisos los decide RLS: cada quien solo puede leer a las personas que le corresponden.

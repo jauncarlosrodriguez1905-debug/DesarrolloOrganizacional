@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { currentUser } from '@/lib/session'
 import AppShell from '@/components/AppShell'
 import { evidenceCounts, evidenceLabel } from '@/lib/evidence'
 import CyclePills from '@/components/CyclePills'
@@ -25,7 +26,7 @@ async function saveActionPlan(formData: FormData) {
   const fail = (m: string): never => redirect(here + '&error=' + encodeURIComponent(m))
 
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
   if (!user) redirect('/login')
 
   if (!/^T[1-3]$/.test(cycle)) fail('El plan de acción se registra por cuarto.')
@@ -62,7 +63,7 @@ async function saveManagerEval(formData: FormData) {
   const fail = (m: string): never => redirect(here + '&error=' + encodeURIComponent(m))
 
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
   if (!user) redirect('/login')
 
   const rows: { objective_id: string; kind: 'manager'; cycle: string; score: number; comment: string | null }[] = []
@@ -185,8 +186,8 @@ export default async function EvaluatePersonPage({
   const { p, c, error, ok } = await searchParams
   const supabase = await createClient()
   // La sesión, la persona y los periodos no dependen entre sí: en paralelo.
-  const [{ data: { user } }, { data: person }, periods] = await Promise.all([
-    supabase.auth.getUser(),
+  const [user, { data: person }, periods] = await Promise.all([
+    currentUser(supabase),
     supabase.from('profiles').select('id, full_name, manager_id').eq('id', id).maybeSingle(),
     loadPeriods(supabase),
   ])

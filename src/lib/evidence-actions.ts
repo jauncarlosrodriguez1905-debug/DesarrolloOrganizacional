@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { currentUser } from '@/lib/session'
 
 export type EvidenceResult = { ok: true } | { ok: false; error: string }
 
@@ -20,7 +21,7 @@ export async function registerEvidence(input: {
   note: string
 }): Promise<EvidenceResult> {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
   if (!user) return { ok: false, error: 'Tu sesión expiró. Inicia sesión de nuevo.' }
 
   if (!UUID.test(input.objectiveId)) return { ok: false, error: 'Objetivo no válido.' }

@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
 import { createClient } from '@/lib/supabase/server'
+import { currentUser } from '@/lib/session'
 
 const fail = (m: string): never => redirect('/auth/nueva-contrasena?error=' + encodeURIComponent(m))
 
@@ -13,7 +14,7 @@ async function setNewPassword(formData: FormData) {
   if (password !== confirm) fail('Las contraseñas no coinciden.')
 
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
   if (!user) redirect('/login?error=confirm')
 
   const { error } = await supabase.auth.updateUser({ password })
@@ -31,7 +32,7 @@ export default async function NuevaContrasenaPage({
 }) {
   const { error } = await searchParams
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
   if (!user) redirect('/login?error=confirm')
 
   return (

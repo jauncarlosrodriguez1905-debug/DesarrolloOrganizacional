@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { currentUser } from '@/lib/session'
 import AppShell from '@/components/AppShell'
 import { evidenceCounts, evidenceLabel } from '@/lib/evidence'
 import { loadPeriods, pickPeriod } from '@/lib/periods'
@@ -105,7 +106,7 @@ export default async function ReviewPersonPage({
   const { id } = await params
   const { error, ok } = await searchParams
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
   if (!user) redirect('/login')
 
   const { data: person } = await supabase

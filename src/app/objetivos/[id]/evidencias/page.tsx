@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { currentUser } from '@/lib/session'
 import AppShell from '@/components/AppShell'
 import EvidenceUploader from '@/components/EvidenceUploader'
 import { formatDate } from '@/lib/goals'
@@ -46,7 +47,7 @@ export default async function EvidenciasPage({
   const { id } = await params
   const { error, ok } = await searchParams
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
   if (!user) redirect('/login')
 
   // RLS: solo el dueño, su jefe directo y RH pueden leer el objetivo.

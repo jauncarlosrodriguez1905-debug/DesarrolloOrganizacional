@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { currentUser } from '@/lib/session'
 
 export type Role = 'admin' | 'do_coordinator' | 'manager' | 'employee'
 
@@ -26,9 +27,7 @@ export function done(path: string, message: string): never {
  */
 export async function requireHr() {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
   if (!user) redirect('/login')
 
   const { data: profile } = await supabase

@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import Image from 'next/image'
 import { createClient } from '@/lib/supabase/server'
+import { currentUser } from '@/lib/session'
 import Nav from './Nav'
 
 const ROLE_LABEL: Record<string, string> = {
@@ -29,9 +30,7 @@ export default async function AppShell({
   children: React.ReactNode
 }) {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
   if (!user) redirect('/login')
 
   // Estas 3 consultas no dependen entre sí: se lanzan en paralelo en vez

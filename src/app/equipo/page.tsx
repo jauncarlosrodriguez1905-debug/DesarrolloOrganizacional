@@ -1,13 +1,14 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { currentUser } from '@/lib/session'
 import AppShell from '@/components/AppShell'
 import { loadPeriods, pickPeriod } from '@/lib/periods'
 import { STATUS_LABEL, type ObjectiveStatus } from '@/lib/status'
 
 export default async function EquipoPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
   if (!user) redirect('/login')
 
   // El equipo y los periodos no dependen entre sí: en paralelo.

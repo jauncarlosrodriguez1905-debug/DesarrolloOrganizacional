@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { currentUser } from '@/lib/session'
 import { fetchAll } from '@/lib/data'
 import AppShell from '@/components/AppShell'
 import CyclePills from '@/components/CyclePills'
@@ -35,7 +36,7 @@ export default async function DashboardPage({
 }) {
   const { p, c } = await searchParams
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
   if (!user) redirect('/login')
 
   const { data: me } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle()

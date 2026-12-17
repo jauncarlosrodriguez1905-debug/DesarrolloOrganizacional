@@ -34,6 +34,7 @@ export default function Nav({
           <Link
             key={item.href}
             href={item.href}
+            prefetch={true}
             className="nav-item"
             aria-current={pathname.startsWith(item.href) ? 'page' : undefined}
           >

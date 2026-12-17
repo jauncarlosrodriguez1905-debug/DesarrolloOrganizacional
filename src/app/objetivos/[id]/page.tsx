@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { currentUser } from '@/lib/session'
 import AppShell from '@/components/AppShell'
 import { isEditable, type ObjectiveStatus } from '@/lib/status'
 
@@ -9,7 +10,7 @@ async function updateObjective(formData: FormData) {
   'use server'
   const id = String(formData.get('id'))
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
   if (!user) redirect('/login')
 
   const { data, error } = await supabase
@@ -43,7 +44,7 @@ export default async function EditObjectivePage({
   const { id } = await params
   const { error } = await searchParams
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
   if (!user) redirect('/login')
 
   const { data } = await supabase

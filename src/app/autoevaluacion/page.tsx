@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { currentUser } from '@/lib/session'
 import AppShell from '@/components/AppShell'
 import { evidenceCounts, evidenceLabel } from '@/lib/evidence'
 import PeriodPills from '@/components/PeriodPills'
@@ -17,7 +18,7 @@ type Ev = { objective_id: string; kind: 'self' | 'manager'; score: number; comme
 async function saveSelfEval(formData: FormData) {
   'use server'
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await currentUser(supabase)
   if (!user) redirect('/login')
 
   const periodId = String(formData.get('period_id') ?? '')
@@ -59,8 +60,8 @@ export default async function AutoevaluacionPage({
 }) {
   const { p, error, ok } = await searchParams
   const supabase = await createClient()
-  const [{ data: { user } }, periods] = await Promise.all([
-    supabase.auth.getUser(),
+  const [user, periods] = await Promise.all([
+    currentUser(supabase),
     loadPeriods(supabase),
   ])
   if (!user) redirect('/login')

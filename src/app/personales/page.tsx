@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { currentUser as sessionUser } from '@/lib/session'
 import AppShell from '@/components/AppShell'
 import { GOAL_STATUS, GOAL_LABEL, GOAL_BADGE, formatDate, type GoalStatus } from '@/lib/goals'
 
@@ -15,7 +16,7 @@ type Goal = {
 
 async function currentUser() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await sessionUser(supabase)
   if (!user) redirect('/login')
   return { supabase, user }
 }
