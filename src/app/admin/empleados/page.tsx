@@ -137,9 +137,10 @@ async function createEmployee(formData: FormData) {
 export default async function EmpleadosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; ok?: string }>
+  searchParams: Promise<{ error?: string; ok?: string; q?: string }>
 }) {
-  const { error, ok } = await searchParams
+  const { error, ok, q } = await searchParams
+  const query = (q ?? '').trim().toLowerCase()
   const { supabase, role: callerRole } = await requireHr()
 
   const [{ data: profiles, error: profilesError }, { data: areas }] = await Promise.all([
@@ -148,11 +149,18 @@ export default async function EmpleadosPage({
   ])
   // Si la migración 019 aún no se corre, la papelera simplemente no aparece.
   const allPeople = (profilesError ? [] : (profiles ?? [])) as Person[]
-  const people = allPeople.filter((x) => !x.deleted_at)
-  const trash = allPeople.filter((x) => x.deleted_at)
   const areaList = (areas ?? []) as { id: string; name: string }[]
   const areaName = new Map(areaList.map((a) => [a.id, a.name]))
-  const personName = new Map(people.map((p) => [p.id, p.full_name]))
+  const matches = (x: Person) =>
+    !query ||
+    x.full_name.toLowerCase().includes(query) ||
+    (x.employee_code ?? '').toLowerCase().includes(query) ||
+    ROLE_LABEL[x.role].toLowerCase().includes(query) ||
+    (x.area_id ? (areaName.get(x.area_id) ?? '').toLowerCase().includes(query) : false)
+  const people = allPeople.filter((x) => !x.deleted_at && matches(x))
+  const trash = allPeople.filter((x) => x.deleted_at && matches(x))
+  const totalPeople = allPeople.filter((x) => !x.deleted_at).length
+  const personName = new Map(allPeople.map((p) => [p.id, p.full_name]))
   const roles = (Object.keys(ROLE_LABEL) as Role[]).filter(
     (r) => callerRole === 'admin' || (r !== 'admin' && r !== 'do_coordinator')
   )
@@ -162,6 +170,17 @@ export default async function EmpleadosPage({
       <AdminTabs active={PATH} />
       {error && <div className="alert" role="alert">{error}</div>}
       {ok && <div className="success" role="status">{ok}</div>}
+      <form method="get" action={PATH} style={{ display: 'flex', gap: 10, marginBottom: 20, flexWrap: 'wrap' }}>
+        <input
+          name="q"
+          defaultValue={q ?? ''}
+          placeholder="Buscar por nombre, código, área o rol…"
+          aria-label="Buscar personal"
+          style={{ flex: '1 1 280px' }}
+        />
+        <button type="submit" className="btn btn--inline">Buscar</button>
+        {query && <a href={PATH} className="btn btn--inline btn--ghost">Ver todos</a>}
+      </form>
       {people.filter((x) => x.active && x.role === 'employee' && (!x.area_id || !x.manager_id)).length > 0 && (
         <div className="notice">
           {people.filter((x) => x.active && x.role === 'employee' && (!x.area_id || !x.manager_id)).length} personas aún no tienen área o jefe asignado
@@ -174,9 +193,19 @@ export default async function EmpleadosPage({
           <div className="panel-head">
             <div>
               <h2>Personal</h2>
-              <p>{people.length} {people.length === 1 ? 'persona registrada' : 'personas registradas'}.</p>
+              <p>
+                {query
+                  ? `${people.length} de ${totalPeople} personas coinciden con «${q}».`
+                  : `${people.length} ${people.length === 1 ? 'persona registrada' : 'personas registradas'}.`}
+              </p>
             </div>
           </div>
+          {people.length === 0 ? (
+            <div className="empty">
+              <h3>Sin resultados</h3>
+              <p>Nadie coincide con «{q}». Revisa el nombre o el código.</p>
+            </div>
+          ) : (
           <div className="table-wrap">
             <table>
               <thead>
@@ -215,6 +244,7 @@ export default async function EmpleadosPage({
               </tbody>
             </table>
           </div>
+          )}
         </section>
 
         <aside className="panel panel-form">
