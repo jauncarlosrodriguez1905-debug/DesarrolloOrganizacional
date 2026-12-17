@@ -15,6 +15,74 @@ type Person = {
   active: boolean
   area_id: string | null
   manager_id: string | null
+  deleted_at: string | null
+}
+
+/** Solo los dos administradores (admin y Desarrollo Organizacional) llegan aquí: requireHr. */
+async function guardTarget(id: string) {
+  const { supabase, user, role: callerRole } = await requireHr()
+  if (id === user.id) back(PATH, 'No puedes enviarte a la papelera a ti mismo.')
+  const admin = adminOrBack(PATH)
+  const { data: target } = await admin
+    .from('profiles')
+    .select('full_name, role, deleted_at')
+    .eq('id', id)
+    .maybeSingle()
+  if (!target) back(PATH, 'No se encontró a la persona.')
+  if (callerRole !== 'admin' && (target.role === 'admin' || target.role === 'do_coordinator'))
+    back(PATH, 'Solo un administrador puede mover a otro administrador.')
+  return { supabase, user, admin, target }
+}
+
+async function trashPerson(formData: FormData) {
+  'use server'
+  const id = String(formData.get('id'))
+  const { user, admin, target } = await guardTarget(id)
+  const { data, error } = await admin
+    .from('profiles')
+    .update({ deleted_at: new Date().toISOString(), deleted_by: user.id, active: false })
+    .eq('id', id)
+    .select('id')
+  if (error) back(PATH, error.message.includes('deleted_at') ? 'Falta correr la migración 019 en Supabase.' : error.message)
+  if (!data || data.length === 0) back(PATH, 'No se movió: la base de datos no permitió el cambio.')
+  // Bloquear el acceso mientras esté en la papelera.
+  await admin.auth.admin.updateUserById(id, { ban_duration: '876000h' })
+  revalidatePath(PATH)
+  done(PATH, `${target.full_name} se fue a la papelera. Su historial se conserva y puedes restaurarla cuando quieras.`)
+}
+
+async function restorePerson(formData: FormData) {
+  'use server'
+  const id = String(formData.get('id'))
+  const { admin, target } = await guardTarget(id)
+  const { data, error } = await admin
+    .from('profiles')
+    .update({ deleted_at: null, deleted_by: null, active: true })
+    .eq('id', id)
+    .select('id')
+  if (error) back(PATH, error.message)
+  if (!data || data.length === 0) back(PATH, 'No se restauró: la base de datos no permitió el cambio.')
+  await admin.auth.admin.updateUserById(id, { ban_duration: 'none' })
+  revalidatePath(PATH)
+  done(PATH, `${target.full_name} salió de la papelera y ya puede iniciar sesión.`)
+}
+
+async function deleteForever(formData: FormData) {
+  'use server'
+  const id = String(formData.get('id'))
+  const { admin, target } = await guardTarget(id)
+  if (!target.deleted_at) back(PATH, 'Primero envía a la persona a la papelera.')
+  const { count } = await admin
+    .from('profiles')
+    .select('id', { count: 'exact', head: true })
+    .eq('manager_id', id)
+  if (count && count > 0)
+    back(PATH, `${target.full_name} es jefe de ${count} persona(s). Reasígnalas a otro jefe antes de eliminar definitivamente.`)
+  // Borrar el usuario de Auth borra en cascada su perfil, objetivos y evaluaciones.
+  const { error } = await admin.auth.admin.deleteUser(id)
+  if (error) back(PATH, error.message)
+  revalidatePath(PATH)
+  done(PATH, `${target.full_name} se eliminó definitivamente, con todo su historial.`)
 }
 
 async function createEmployee(formData: FormData) {
@@ -72,11 +140,14 @@ export default async function EmpleadosPage({
   const { error, ok } = await searchParams
   const { supabase, role: callerRole } = await requireHr()
 
-  const [{ data: profiles }, { data: areas }] = await Promise.all([
-    supabase.from('profiles').select('id, full_name, employee_code, role, active, area_id, manager_id').order('full_name'),
+  const [{ data: profiles, error: profilesError }, { data: areas }] = await Promise.all([
+    supabase.from('profiles').select('id, full_name, employee_code, role, active, area_id, manager_id, deleted_at').order('full_name'),
     supabase.from('areas').select('id, name').order('name'),
   ])
-  const people = (profiles ?? []) as Person[]
+  // Si la migración 019 aún no se corre, la papelera simplemente no aparece.
+  const allPeople = (profilesError ? [] : (profiles ?? [])) as Person[]
+  const people = allPeople.filter((x) => !x.deleted_at)
+  const trash = allPeople.filter((x) => x.deleted_at)
   const areaList = (areas ?? []) as { id: string; name: string }[]
   const areaName = new Map(areaList.map((a) => [a.id, a.name]))
   const personName = new Map(people.map((p) => [p.id, p.full_name]))
@@ -129,7 +200,13 @@ export default async function EmpleadosPage({
                     <td>{p.manager_id ? personName.get(p.manager_id) : <span className="muted">Sin jefe</span>}</td>
                     <td><span className="tag">{ROLE_LABEL[p.role]}</span></td>
                     <td className="num">
-                      <Link href={`${PATH}/${p.id}`} className="link">Editar</Link>
+                      <div className="row-actions" style={{ justifyContent: 'flex-end' }}>
+                        <Link href={`${PATH}/${p.id}`} className="link">Editar</Link>
+                        <form action={trashPerson}>
+                          <input type="hidden" name="id" value={p.id} />
+                          <button type="submit" className="link-danger">Papelera</button>
+                        </form>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -188,6 +265,62 @@ export default async function EmpleadosPage({
           </form>
         </aside>
       </div>
+
+      <section className="panel" style={{ marginTop: 20 }}>
+        <div className="panel-head">
+          <div>
+            <h2>Papelera</h2>
+            <p>
+              {trash.length === 0
+                ? 'Nadie en la papelera. Al enviar a una persona aquí deja de entrar y de aparecer en equipos y seguimiento, pero su historial se conserva.'
+                : `${trash.length} ${trash.length === 1 ? 'persona' : 'personas'} en la papelera: no entran ni aparecen en equipos, y su historial se conserva.`}
+            </p>
+          </div>
+        </div>
+        {trash.length > 0 && (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Nombre</th>
+                  <th>Área</th>
+                  <th>Rol</th>
+                  <th>En papelera desde</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {trash.map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      <div className="cell-title">{p.full_name}</div>
+                      <div className="cell-desc">{p.employee_code ? `Código ${p.employee_code}` : 'Sin código'}</div>
+                    </td>
+                    <td>{p.area_id ? areaName.get(p.area_id) : <span className="muted">Sin área</span>}</td>
+                    <td><span className="tag">{ROLE_LABEL[p.role]}</span></td>
+                    <td>{p.deleted_at ? new Date(p.deleted_at).toLocaleDateString('es-MX') : '—'}</td>
+                    <td className="num">
+                      <div className="row-actions" style={{ justifyContent: 'flex-end' }}>
+                        <form action={restorePerson}>
+                          <input type="hidden" name="id" value={p.id} />
+                          <button type="submit" className="link">Restaurar</button>
+                        </form>
+                        <details>
+                          <summary className="link-danger" style={{ cursor: 'pointer' }}>Eliminar definitivamente</summary>
+                          <form action={deleteForever} style={{ marginTop: 8 }}>
+                            <input type="hidden" name="id" value={p.id} />
+                            <button type="submit" className="btn btn--inline btn--sm">Sí, eliminar con todo su historial</button>
+                          </form>
+                        </details>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </AppShell>
   )
 }
