@@ -1,0 +1,149 @@
+import { notFound } from 'next/navigation'
+import Link from 'next/link'
+import AppShell from '@/components/AppShell'
+import AdminTabs from '@/components/AdminTabs'
+import PeriodPills from '@/components/PeriodPills'
+import { requireHr, ROLE_LABEL, type Role } from '@/lib/auth'
+import { loadPeriods, pickPeriod } from '@/lib/periods'
+import { STATUS_LABEL, type ObjectiveStatus } from '@/lib/status'
+import { evidenceCounts, evidenceLabel } from '@/lib/evidence'
+
+type Objective = {
+  id: string
+  category: string
+  title: string
+  description: string | null
+  weight: number
+  status: ObjectiveStatus
+  review_comment: string | null
+}
+
+/**
+ * Solo lectura para los dos administradores (admin y Desarrollo
+ * Organizacional): ver los objetivos de cualquier persona, sin editar.
+ * La base ya permite leerlos a is_hr(); aquí no hay ninguna acción de guardado.
+ */
+export default async function VerObjetivosPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ p?: string }>
+}) {
+  const { id } = await params
+  const { p } = await searchParams
+  const { supabase } = await requireHr()
+
+  const [{ data: person }, periods] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('id, full_name, employee_code, role, area_id, manager_id')
+      .eq('id', id)
+      .maybeSingle(),
+    loadPeriods(supabase),
+  ])
+  if (!person) notFound()
+
+  const [{ data: area }, { data: manager }] = await Promise.all([
+    person.area_id
+      ? supabase.from('areas').select('name').eq('id', person.area_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    person.manager_id
+      ? supabase.from('profiles').select('full_name').eq('id', person.manager_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ])
+
+  const period = pickPeriod(periods, p, 'objectives')
+  const { data } = period
+    ? await supabase
+        .from('objectives')
+        .select('id, category, title, description, weight, status, review_comment')
+        .eq('scope', 'individual')
+        .eq('owner_id', id)
+        .eq('period_id', period.id)
+        .order('created_at')
+    : { data: [] }
+  const rows = (data ?? []) as Objective[]
+  const evCount = await evidenceCounts(supabase, rows.map((o) => o.id))
+  const total = rows.reduce((acc, o) => acc + o.weight, 0)
+  const approved = rows.filter((o) => o.status === 'approved').length
+
+  return (
+    <AppShell
+      title="Objetivos del personal"
+      subtitle="Vista de solo lectura para administradores: puedes mirar, no editar."
+      meta={<span className="chip">Solo lectura</span>}
+    >
+      <AdminTabs active="/admin/empleados" />
+      <p style={{ marginBottom: 16 }}>
+        <Link href="/admin/empleados" className="link">← Volver a Empleados</Link>
+      </p>
+
+      <div className="kpi-row">
+        <div className="kpi-card"><strong>{rows.length}</strong><span>Objetivos en {period?.name ?? 'el periodo'}</span></div>
+        <div className="kpi-card"><strong>{total}%</strong><span>Peso total asignado</span></div>
+        <div className="kpi-card"><strong>{approved}</strong><span>Aprobados</span></div>
+        <div className="kpi-card"><strong>{rows.length - approved}</strong><span>En borrador, revisión o devueltos</span></div>
+      </div>
+
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>{person.full_name}</h2>
+            <p>
+              {ROLE_LABEL[person.role as Role]}
+              {person.employee_code ? ` · Código ${person.employee_code}` : ''}
+              {area?.name ? ` · ${area.name}` : ' · Sin área'}
+              {manager?.full_name ? ` · Jefe: ${manager.full_name}` : ' · Sin jefe'}
+            </p>
+          </div>
+          <div className="meter" data-complete={total === 100}>
+            <div className="meter-label"><strong>{total}%</strong> de 100%</div>
+            <div className="meter-track">
+              <div className="meter-fill" style={{ width: `${Math.min(total, 100)}%` }} />
+            </div>
+          </div>
+        </div>
+
+        {period && (
+          <div style={{ padding: '0 22px 6px' }}>
+            <PeriodPills basePath={`/admin/empleados/${id}/objetivos`} periods={periods} active={period.id} />
+          </div>
+        )}
+
+        {!period ? (
+          <div className="empty"><h3>Sin periodo activo</h3><p>Aún no hay un periodo publicado.</p></div>
+        ) : rows.length === 0 ? (
+          <div className="empty">
+            <h3>Sin objetivos en {period.name}</h3>
+            <p>Esta persona aún no define objetivos en este periodo.</p>
+          </div>
+        ) : (
+          <div className="person-list">
+            {rows.map((o) => (
+              <article key={o.id} className="person-card">
+                <div className="person-main">
+                  <div className="cell-title">{o.title}</div>
+                  {o.description && <div className="cell-desc">{o.description}</div>}
+                  {o.status === 'returned' && o.review_comment && (
+                    <div className="review-note"><strong>Comentario de su jefe:</strong> {o.review_comment}</div>
+                  )}
+                  <div className="person-meta">
+                    <span className="tag">{o.category}</span>
+                    <span className={`badge badge--${o.status}`}>{STATUS_LABEL[o.status]}</span>
+                    <span className="tag">Peso {o.weight}%</span>
+                    {o.status === 'approved' && (
+                      <Link href={`/objetivos/${o.id}/evidencias`} className="tag" style={{ textDecoration: 'none' }}>
+                        {evidenceLabel(evCount.get(o.id))}
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    </AppShell>
+  )
+}

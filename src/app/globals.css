@@ -455,3 +455,17 @@ th, .report-table th { font-size: 13.5px; }
 /* ---------- Botones de acción con colores distintos ---------- */
 .btn--ink { background: var(--ink); color: #fff; }
 .btn--ink:hover { background: var(--ink-2); }
+
+/* Personal (administración): tarjetas dinámicas */
+.kpi-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.kpi-card { flex: 1 1 150px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; }
+.kpi-card strong { display: block; font-family: var(--font-display), Georgia, serif; font-size: 30px; font-weight: 500; line-height: 1.1; }
+.kpi-card span { font-size: 13px; color: var(--muted); }
+.person-list { display: flex; flex-direction: column; }
+.person-card { display: flex; gap: 14px; align-items: flex-start; padding: 16px 22px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.person-card:first-child { border-top: 0; }
+.person-avatar { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 50%; background: var(--brand-soft); color: var(--brand-deep); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; }
+.person-main { flex: 1 1 220px; min-width: 0; }
+.person-main .cell-title { font-size: 15.5px; }
+.person-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
+.person-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-left: auto; }

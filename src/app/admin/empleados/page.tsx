@@ -170,6 +170,12 @@ export default async function EmpleadosPage({
       <AdminTabs active={PATH} />
       {error && <div className="alert" role="alert">{error}</div>}
       {ok && <div className="success" role="status">{ok}</div>}
+      <div className="kpi-row">
+        <div className="kpi-card"><strong>{totalPeople}</strong><span>Personas registradas</span></div>
+        <div className="kpi-card"><strong>{allPeople.filter((x) => !x.deleted_at && x.active && x.role === 'employee' && (!x.area_id || !x.manager_id)).length}</strong><span>Sin área o jefe</span></div>
+        <div className="kpi-card"><strong>{areaList.length}</strong><span>Áreas</span></div>
+        <div className="kpi-card"><strong>{allPeople.filter((x) => x.deleted_at).length}</strong><span>En papelera</span></div>
+      </div>
       <form method="get" action={PATH} style={{ display: 'flex', gap: 10, marginBottom: 20, flexWrap: 'wrap' }}>
         <input
           name="q"
@@ -206,44 +212,35 @@ export default async function EmpleadosPage({
               <p>Nadie coincide con «{q}». Revisa el nombre o el código.</p>
             </div>
           ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Nombre</th>
-                  <th>Área</th>
-                  <th>Jefe</th>
-                  <th>Rol</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {people.map((p) => (
-                  <tr key={p.id}>
-                    <td>
-                      <div className="cell-title">{p.full_name}</div>
-                      <div className="cell-desc">
-                        {p.employee_code ? `Código ${p.employee_code}` : 'Sin código'}
-                        {!p.active && ' · Inactivo'}
-                      </div>
-                    </td>
-                    <td>{p.area_id ? areaName.get(p.area_id) : <span className="muted">Sin área</span>}</td>
-                    <td>{p.manager_id ? personName.get(p.manager_id) : <span className="muted">Sin jefe</span>}</td>
-                    <td><span className="tag">{ROLE_LABEL[p.role]}</span></td>
-                    <td className="num">
-                      <div className="row-actions" style={{ justifyContent: 'flex-end' }}>
-                        <Link href={`${PATH}/${p.id}`} className="link">Editar</Link>
-                        <form action={trashPerson}>
-                          <input type="hidden" name="id" value={p.id} />
-                          <button type="submit" className="link-danger">Papelera</button>
-                        </form>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+            <div className="person-list">
+              {people.map((p) => (
+                <article key={p.id} className="person-card">
+                  <div className="person-avatar" aria-hidden="true">
+                    {p.full_name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}
+                  </div>
+                  <div className="person-main">
+                    <div className="cell-title">{p.full_name}</div>
+                    <div className="cell-desc">
+                      {p.employee_code ? `Código ${p.employee_code}` : 'Sin código'}
+                      {!p.active && ' · Inactivo'}
+                    </div>
+                    <div className="person-meta">
+                      <span className="tag">{ROLE_LABEL[p.role]}</span>
+                      <span className="tag">{p.area_id ? areaName.get(p.area_id) : 'Sin área'}</span>
+                      <span className="tag">{p.manager_id ? `Jefe: ${personName.get(p.manager_id) ?? '—'}` : 'Sin jefe'}</span>
+                    </div>
+                  </div>
+                  <div className="person-actions">
+                    <Link href={`${PATH}/${p.id}/objetivos`} className="btn btn--inline btn--ghost btn--sm">Objetivos</Link>
+                    <Link href={`${PATH}/${p.id}`} className="btn btn--inline btn--ghost btn--sm">Editar</Link>
+                    <form action={trashPerson}>
+                      <input type="hidden" name="id" value={p.id} />
+                      <button type="submit" className="btn btn--inline btn--ghost btn--sm" style={{ color: '#b3261e' }}>Papelera</button>
+                    </form>
+                  </div>
+                </article>
+              ))}
+            </div>
           )}
         </section>
 
