@@ -1,4 +1,5 @@
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
+import { revalidatePath } from 'next/cache'
 import Link from 'next/link'
 import AppShell from '@/components/AppShell'
 import AdminTabs from '@/components/AdminTabs'
@@ -19,19 +20,48 @@ type Objective = {
 }
 
 /**
- * Solo lectura para los dos administradores (admin y Desarrollo
- * Organizacional): ver los objetivos de cualquier persona, sin editar.
- * La base ya permite leerlos a is_hr(); aquí no hay ninguna acción de guardado.
+ * Objetivos de cualquier persona para los dos administradores (admin y
+ * Desarrollo Organizacional): verlos y también editarlos. La base ya
+ * permite a is_hr() leer y actualizar objetivos en cualquier estado;
+ * al editar, el estado no cambia.
  */
+async function editObjective(formData: FormData) {
+  'use server'
+  const { supabase } = await requireHr()
+  const personId = String(formData.get('person_id') ?? '')
+  const objectiveId = String(formData.get('id') ?? '')
+  const periodId = String(formData.get('period_id') ?? '')
+  const back = `/admin/empleados/${personId}/objetivos${periodId ? `?p=${periodId}` : ''}`
+  const fail = (m: string): never => redirect(`${back}${back.includes('?') ? '&' : '?'}error=${encodeURIComponent(m)}`)
+
+  const category = String(formData.get('category') ?? '').trim()
+  const title = String(formData.get('title') ?? '').trim()
+  const description = String(formData.get('description') ?? '').trim()
+  const weight = Number(formData.get('weight'))
+  if (!category || !title) fail('La categoría y el título son obligatorios.')
+  if (!Number.isInteger(weight) || weight < 1 || weight > 100) fail('El peso debe ser un número entre 1 y 100.')
+
+  const { data, error } = await supabase
+    .from('objectives')
+    .update({ category, title, description: description || null, weight })
+    .eq('id', objectiveId)
+    .eq('owner_id', personId)
+    .select('id')
+  if (error) fail(`No se guardó: ${error.message}`)
+  if (!data?.length) fail('No se guardó ningún cambio. Revisa que el objetivo siga existiendo.')
+
+  revalidatePath(`/admin/empleados/${personId}/objetivos`)
+  redirect(`${back}${back.includes('?') ? '&' : '?'}ok=${encodeURIComponent('Objetivo actualizado.')}`)
+}
 export default async function VerObjetivosPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ p?: string }>
+  searchParams: Promise<{ p?: string; ok?: string; error?: string }>
 }) {
   const { id } = await params
-  const { p } = await searchParams
+  const { p, ok, error } = await searchParams
   const { supabase } = await requireHr()
 
   const [{ data: person }, periods] = await Promise.all([
@@ -71,10 +101,12 @@ export default async function VerObjetivosPage({
   return (
     <AppShell
       title="Objetivos del personal"
-      subtitle="Vista de solo lectura para administradores: puedes mirar, no editar."
-      meta={<span className="chip">Solo lectura</span>}
+      subtitle="Como administrador puedes ver y editar los objetivos de esta persona. El estado no cambia al editar."
+      meta={<span className="chip">Administradores</span>}
     >
       <AdminTabs active="/admin/empleados" />
+      {error && <div className="alert" role="alert">{error}</div>}
+      {ok && <div className="success" role="status">{ok}</div>}
       <div className="report-toolbar">
         <Link href="/admin/empleados" className="link">← Volver a Empleados</Link>
         <Link href={`/reporte/${id}/objetivos${period ? `?p=${period.id}` : ''}`} className="btn btn--inline" prefetch={true}>
@@ -141,6 +173,33 @@ export default async function VerObjetivosPage({
                       </Link>
                     )}
                   </div>
+                  <details style={{ marginTop: 10 }}>
+                    <summary className="link" style={{ cursor: 'pointer' }}>
+                      Editar objetivo{o.status === 'approved' ? ' (ya aprobado)' : ''}
+                    </summary>
+                    <form action={editObjective} style={{ marginTop: 12 }}>
+                      <input type="hidden" name="id" value={o.id} />
+                      <input type="hidden" name="person_id" value={id} />
+                      <input type="hidden" name="period_id" value={period.id} />
+                      <label className="field">
+                        <span>Categoría</span>
+                        <input name="category" defaultValue={o.category} required />
+                      </label>
+                      <label className="field">
+                        <span>Título del objetivo</span>
+                        <input name="title" defaultValue={o.title} required />
+                      </label>
+                      <label className="field">
+                        <span>Descripción</span>
+                        <textarea name="description" defaultValue={o.description ?? ''} />
+                      </label>
+                      <label className="field" style={{ maxWidth: 160 }}>
+                        <span>Peso (%)</span>
+                        <input name="weight" type="number" min={1} max={100} defaultValue={o.weight} required />
+                      </label>
+                      <button type="submit" className="btn btn--inline btn--sm">Guardar cambios</button>
+                    </form>
+                  </details>
                 </div>
               </article>
             ))}
