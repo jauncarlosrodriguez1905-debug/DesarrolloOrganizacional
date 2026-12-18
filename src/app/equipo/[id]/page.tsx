@@ -270,6 +270,7 @@ export default async function ReviewPersonPage({
 
       <div className="row-actions" style={{ marginTop: 20, gap: 24 }}>
         <Link href="/equipo" className="link">← Volver a mi equipo</Link>
+        <Link href={`/reporte/${id}/objetivos`} className="link" prefetch={true}>Objetivos en PDF</Link>
         <Link href={`/equipo/${id}/evaluacion`} className="link">Evaluar desempeño →</Link>
       </div>
     </AppShell>

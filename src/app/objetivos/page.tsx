@@ -137,8 +137,11 @@ export default async function ObjetivosPage({
         <div className="notice">Aún no hay un periodo activo. Recursos Humanos lo publicará cuando inicie la definición de objetivos.</div>
       ) : (
         <>
-          <div style={{ marginBottom: 20 }}>
+          <div className="report-toolbar" style={{ marginBottom: 20 }}>
             <PeriodPills basePath="/objetivos" periods={periods} active={period.id} />
+            <Link href={`/reporte/${user.id}/objetivos?p=${period.id}`} className="btn btn--inline" prefetch={true}>
+              Exportar mis objetivos en PDF
+            </Link>
           </div>
           {!canDefine && (
             <div className="notice">

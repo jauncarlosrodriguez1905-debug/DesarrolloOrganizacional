@@ -75,9 +75,12 @@ export default async function VerObjetivosPage({
       meta={<span className="chip">Solo lectura</span>}
     >
       <AdminTabs active="/admin/empleados" />
-      <p style={{ marginBottom: 16 }}>
+      <div className="report-toolbar">
         <Link href="/admin/empleados" className="link">← Volver a Empleados</Link>
-      </p>
+        <Link href={`/reporte/${id}/objetivos${period ? `?p=${period.id}` : ''}`} className="btn btn--inline" prefetch={true}>
+          Exportar objetivos en PDF
+        </Link>
+      </div>
 
       <div className="kpi-row">
         <div className="kpi-card"><strong>{rows.length}</strong><span>Objetivos en {period?.name ?? 'el periodo'}</span></div>
